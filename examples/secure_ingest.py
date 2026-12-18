@@ -27,7 +27,9 @@ class SafeDocument:
 
 
 def _clean_text(value: object, *, max_length: int) -> str:
-    text = " ".join(str(value).split()).strip()
+    if not isinstance(value, str):
+        raise ValueError("Expected a text field")
+    text = " ".join(value.split())
     if not text:
         raise ValueError("Required text is empty")
     if len(text) > max_length:
@@ -37,7 +39,7 @@ def _clean_text(value: object, *, max_length: int) -> str:
 
 def validate_payload(payload: Mapping[str, object]) -> SafeDocument:
     """Return a normalized, deduplicatable document or reject unsafe input."""
-    normalized_keys = {str(key).lower() for key in payload}
+    normalized_keys = {str(key).strip().lower().replace("-", "_") for key in payload}
     blocked = sorted(FORBIDDEN_KEYS.intersection(normalized_keys))
     if blocked:
         raise ValueError(f"Sensitive fields are not accepted: {blocked}")
@@ -46,7 +48,7 @@ def validate_payload(payload: Mapping[str, object]) -> SafeDocument:
     content = _clean_text(payload.get("content", ""), max_length=20_000)
     source_type = _clean_text(payload.get("source_type", "demo"), max_length=40)
 
-    if any(pattern.search(content) for pattern in SECRET_PATTERNS):
+    if any(pattern.search(text) for text in (title, content, source_type) for pattern in SECRET_PATTERNS):
         raise ValueError("Content appears to contain a secret")
 
     fingerprint = sha256(f"{source_type}\0{title}\0{content}".encode()).hexdigest()
